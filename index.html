@@ -6,6 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="MyReader">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <meta name="theme-color" content="#f5f5f7">
 <title>MyReader — อ่านอีบุ๊กส่วนตัว</title>
 <style>
@@ -23,8 +26,8 @@ h1{font-size:20px;margin:0}.actions,.toolbar{display:flex;align-items:center;gap
 </style>
 </head>
 <body>
-<header><h1>📚 MyReader</h1><div class="actions"><button class="btn ghost" onclick="toggleDark()" aria-label="สลับโหมดมืด">🌓</button><label class="btn">＋ เพิ่มหนังสือ<input id="files" type="file" multiple hidden accept=".epub,.pdf,.txt,.md,.html,.htm,.json,.csv,.xml,.log,.cbz,.zip,.rtf"></label></div></header>
-<main id="library"><p class="hint">💡 หนังสือจะบันทึกไว้ในเครื่องนี้ รองรับ EPUB, PDF, CBZ, TXT, Markdown, HTML และไฟล์ข้อความ</p><div class="toolbar"><input id="search" class="search" placeholder="🔍 ค้นหาชื่อหนังสือ" aria-label="ค้นหาหนังสือ"></div><div id="grid" class="grid"></div><div id="empty" class="empty" hidden><div style="font-size:46px">📖</div><b>ยังไม่มีหนังสือในชั้น</b>กด “เพิ่มหนังสือ” เพื่อเลือกไฟล์จากแอป Files หรือ iCloud Drive</div></main>
+<header><h1>📚 MyReader</h1><div class="actions"><button id="install" class="btn" hidden>ติดตั้ง</button><button class="btn ghost" onclick="toggleDark()" aria-label="สลับโหมดมืด">🌓</button><label class="btn">＋ เพิ่มหนังสือ<input id="files" type="file" multiple hidden accept=".epub,.pdf,.txt,.md,.html,.htm,.json,.csv,.xml,.log,.cbz,.zip,.rtf"></label></div></header>
+<main id="library"><p class="hint">💡 หนังสือจะบันทึกไว้ในเครื่องนี้ รองรับ EPUB, PDF, CBZ, TXT, Markdown, HTML และไฟล์ข้อความ · ติดตั้งได้จากเมนูแชร์ของเบราว์เซอร์ → “เพิ่มไปยังหน้าจอโฮม”</p><div class="toolbar"><input id="search" class="search" placeholder="🔍 ค้นหาชื่อหนังสือ" aria-label="ค้นหาหนังสือ"></div><div id="grid" class="grid"></div><div id="empty" class="empty" hidden><div style="font-size:46px">📖</div><b>ยังไม่มีหนังสือในชั้น</b>กด “เพิ่มหนังสือ” เพื่อเลือกไฟล์จากแอป Files หรือ iCloud Drive</div></main>
 <section id="reader" aria-label="โปรแกรมอ่านหนังสือ">
   <div id="top"><button class="btn ghost" onclick="closeReader()">← ชั้นหนังสือ</button><div id="booktitle"></div><div class="read-actions"><button class="btn ghost" onclick="toggleTTS()" title="อ่านออกเสียง">🔊</button><button class="btn ghost" onclick="bookmark()" title="คั่นหน้า">🔖</button><button class="btn ghost" onclick="toggleDrawer('toc')">📑</button><button class="btn ghost" onclick="toggleDrawer('settings')">Aa</button></div></div>
   <div id="ttsbar">🔊 กำลังอ่านออกเสียง… <button class="btn" style="background:white;color:#111;padding:3px 9px" onclick="stopTTS()">หยุด</button></div>
@@ -37,6 +40,7 @@ h1{font-size:20px;margin:0}.actions,.toolbar{display:flex;align-items:center;gap
 "use strict";
 const DB="MyReaderOfflineDB",STORE="books",colors=["linear-gradient(135deg,#1e3c72,#2a5298)","linear-gradient(135deg,#11998e,#38ef7d)","linear-gradient(135deg,#834d9b,#d04ed6)","linear-gradient(135deg,#cb2d3e,#ef473a)","linear-gradient(135deg,#3a6186,#89253e)","linear-gradient(135deg,#2c3e50,#4ca1af)"];
 let db,current=null,saveTimer,urls=[],rate=1,size=Number(localStorage.readerSize)||18;
+let installPrompt=null;
 const $=id=>document.getElementById(id),content=$("content"),body=$("body");
 function openDB(){return new Promise((ok,no)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 function request(req){return new Promise((ok,no)=>{req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error)})}
@@ -69,6 +73,11 @@ async function deleteMark(i){current.bookmarks.splice(i,1);await save(current);r
 function toggleTTS(){if(!("speechSynthesis"in window)){alert("เบราว์เซอร์นี้ไม่รองรับการอ่านออกเสียง");return}if(speechSynthesis.speaking){stopTTS();return}const text=body.innerText.trim();if(!text)return;const u=new SpeechSynthesisUtterance(text.slice(0,15000));u.lang=/[\u0E00-\u0E7F]/.test(text)?"th-TH":"en-US";u.rate=rate;u.onend=()=>$("ttsbar").classList.remove("on");speechSynthesis.speak(u);$("ttsbar").classList.add("on")}
 function stopTTS(){if("speechSynthesis"in window)speechSynthesis.cancel();$("ttsbar").classList.remove("on")}
 content.addEventListener("scroll",progress);$("slider").addEventListener("input",e=>{content.scrollTop=(e.target.value/100)*(content.scrollHeight-content.clientHeight)});$("search").addEventListener("input",render);$("files").addEventListener("change",e=>addFiles(e.target.files).catch(err=>alert("เพิ่มไฟล์ไม่สำเร็จ: "+err.message)));$("rate").addEventListener("input",e=>{rate=Number(e.target.value);$("rate-label").textContent=rate.toFixed(1)});content.addEventListener("click",e=>{if(e.target.closest("a,button,input,iframe"))return;const x=e.clientX;if(x<innerWidth*.22)content.scrollBy({top:-content.clientHeight*.8,behavior:"smooth"});else if(x>innerWidth*.78)content.scrollBy({top:content.clientHeight*.8,behavior:"smooth"});else{$("top").classList.toggle("hidden");$("bottom").classList.toggle("hidden");closeDrawers()}});window.addEventListener("beforeunload",releaseURLs);
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;$("install").hidden=false});
+$("install").addEventListener("click",async()=>{if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$("install").hidden=true;return}alert("ติดตั้ง MyReader: แตะปุ่มแชร์ใน Safari แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”")});
+window.addEventListener("appinstalled",()=>{$("install").hidden=true;installPrompt=null});
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)){if(!navigator.standalone){$("install").hidden=false}}
+if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(error=>console.error("Service worker registration failed:",error)))}
 (async()=>{try{db=await openDB();if(localStorage.readerTheme)theme(localStorage.readerTheme);fontSize(0);if(localStorage.readerLH)lineHeight(Number(localStorage.readerLH));render()}catch(e){$("empty").hidden=false;$("empty").textContent="เปิดฐานข้อมูลในเบราว์เซอร์ไม่ได้: "+e.message}})();
 </script>
 </body>
